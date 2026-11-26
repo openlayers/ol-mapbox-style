@@ -38,6 +38,7 @@ import {
 } from './mapbox.js';
 import {
   configureHillshadeLayer,
+  configureHillshadeTileLayer,
   configureRasterOpLayer,
   createHillshadeLayer,
   createRasterOpLayer,
@@ -823,6 +824,25 @@ function setupRasterSource(glSource, styleUrl, options, interpolate) {
 }
 
 /**
+ * Replace a layer in a map or group, keeping its properties.
+ * @param {Map|LayerGroup|undefined} mapOrGroup Map or group with the layer.
+ * @param {Layer} layer Layer to replace.
+ * @param {Layer} replacement Replacement.
+ */
+function replaceLayer(mapOrGroup, layer, replacement) {
+  const properties = Object.assign({}, layer.getProperties());
+  delete properties.source;
+  delete properties.map;
+  replacement.setProperties(properties);
+  const layers = mapOrGroup?.getLayers();
+  const index = layers ? layers.getArray().indexOf(layer) : -1;
+  if (index === -1) {
+    return;
+  }
+  layers.setAt(index, replacement);
+}
+
+/**
  * @param {Object} glSource glStyle source.
  * @param {string} styleUrl Style URL.
  * @param {Options} options Options.
@@ -976,7 +996,15 @@ function manageVisibility(layer, mapOrGroup, functionCache) {
   onChange();
 }
 
-export function setupLayer(glStyle, styleUrl, glLayer, options) {
+/**
+ * @param {*} glStyle Mapbox/MapLibre Style.
+ * @param {string} styleUrl Style URL.
+ * @param {*} glLayer Mapbox/MapLibre Style layer.
+ * @param {Options} options Options.
+ * @param {Map|LayerGroup} [mapOrGroup] Map or group the layer is added to.
+ * @return {Layer} Layer.
+ */
+export function setupLayer(glStyle, styleUrl, glLayer, options, mapOrGroup) {
   glLayer = resolveRef(glStyle.layers, glLayer);
   const functionCache = getFunctionCache(glStyle);
   const type = glLayer.type;
@@ -1044,8 +1072,34 @@ export function setupLayer(glStyle, styleUrl, glLayer, options) {
     );
   } else if (glSource.type == 'raster-dem' && glLayer.type == 'hillshade') {
     const tileLayer = setupRasterLayer(glSource, styleUrl, options);
-    layer = createHillshadeLayer(tileLayer);
-    configureHillshadeLayer(layer, glSource, glLayer, options, functionCache);
+    if (typeof (/** @type {any} */ (tileLayer).setStyle) === 'function') {
+      // Attempt a tile layer with a raster style. If not supported, switch to an
+      // image layer with a raster source.
+      layer = tileLayer;
+      configureHillshadeTileLayer(
+        layer,
+        glSource,
+        glLayer,
+        options,
+        functionCache,
+        () => {
+          const hillshadeLayer = createHillshadeLayer(
+            new TileLayer({source: tileLayer.getSource()}),
+          );
+          configureHillshadeLayer(
+            hillshadeLayer,
+            glSource,
+            glLayer,
+            options,
+            functionCache,
+          );
+          replaceLayer(mapOrGroup, tileLayer, hillshadeLayer);
+        },
+      );
+    } else {
+      layer = createHillshadeLayer(tileLayer);
+      configureHillshadeLayer(layer, glSource, glLayer, options, functionCache);
+    }
     layer.setVisible(
       glLayer.layout
         ? getValue(glLayer, 'layout', 'visibility', emptyObj, functionCache) !==
@@ -1145,7 +1199,7 @@ function processStyle(glStyle, mapOrGroup, styleUrl, options) {
           layerIds = [];
         }
 
-        layer = setupLayer(glStyle, styleUrl, glLayer, options);
+        layer = setupLayer(glStyle, styleUrl, glLayer, options, mapOrGroup);
         if (
           !(layer instanceof VectorLayer || layer instanceof VectorTileLayer)
         ) {
@@ -1453,7 +1507,13 @@ export function addMapboxLayer(mapOrGroup, mapboxLayer, beforeLayerId) {
   }
   if (sourceIndex === -1) {
     const {options, styleUrl} = mapOrGroup.get('mapbox-metadata');
-    const layer = setupLayer(glStyle, styleUrl, mapboxLayer, options);
+    const layer = setupLayer(
+      glStyle,
+      styleUrl,
+      mapboxLayer,
+      options,
+      mapOrGroup,
+    );
     if (beforeLayerId) {
       const beforeLayer = getLayer(mapOrGroup, beforeLayerId);
       const beforeLayerIndex = mapOrGroup
