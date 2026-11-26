@@ -5,6 +5,7 @@ import View from 'ol/View.js';
 import {containsExtent} from 'ol/extent.js';
 import Point from 'ol/geom/Point.js';
 import LayerGroup from 'ol/layer/Group.js';
+import TileLayer from 'ol/layer/Tile.js';
 import VectorLayer from 'ol/layer/Vector.js';
 import VectorTileLayer from 'ol/layer/VectorTile.js';
 import {METERS_PER_UNIT, get as getProjection, toLonLat} from 'ol/proj.js';
@@ -239,6 +240,42 @@ describe('ol-mapbox-style', function () {
         const rasterDem = map.getLayers().item(0);
         should(rasterDem.get('mapbox-layers')).eql(['hillshading']);
         should(rasterDem.getSource()).be.instanceof(RasterSource);
+      });
+
+      describe('with WebGPU', function () {
+        // OpenLayers versions with WebGPU tile layers have these.
+        const proto = /** @type {any} */ (TileLayer.prototype);
+        const names = ['getRendererName', 'setStyle'];
+        let original;
+        beforeEach(function () {
+          original = names.map((name) =>
+            Object.getOwnPropertyDescriptor(proto, name),
+          );
+          proto.getRendererName = () => 'webgpu';
+          proto.setStyle = function (style) {
+            this.testStyle = style;
+          };
+        });
+        afterEach(function () {
+          names.forEach((name, i) => {
+            if (original[i]) {
+              Object.defineProperty(proto, name, original[i]);
+            } else {
+              delete proto[name];
+            }
+          });
+        });
+
+        it('shades with the tile layer style', async function () {
+          const olMap = await apply(
+            document.createElement('div'),
+            './fixtures/raster-dem.json',
+          );
+          const hillshade = /** @type {any} */ (olMap.getLayers().item(0));
+          should(hillshade).be.instanceof(TileLayer);
+          should(hillshade.get('mapbox-layers')).eql(['hillshading']);
+          should(hillshade.testStyle.color[0]).equal('color');
+        });
       });
     });
 

@@ -38,6 +38,7 @@ import {
 } from './mapbox.js';
 import {
   configureHillshadeLayer,
+  configureHillshadeTileLayer,
   configureRasterOpLayer,
   createHillshadeLayer,
   createRasterOpLayer,
@@ -823,6 +824,21 @@ function setupRasterSource(glSource, styleUrl, options, interpolate) {
 }
 
 /**
+ * Whether a hillshade is shaded with the style of its DEM tile layer instead of
+ * a Raster source. That needs a tile layer that renders with WebGPU, which
+ * OpenLayers versions before `getRendererName()` do not have.
+ * @param {TileLayer} tileLayer DEM tile layer.
+ * @return {boolean} The hillshade is shaded on the GPU.
+ */
+function shadesOnGpu(tileLayer) {
+  const layer = /** @type {any} */ (tileLayer);
+  return (
+    typeof layer.getRendererName === 'function' &&
+    layer.getRendererName() === 'webgpu'
+  );
+}
+
+/**
  * @param {Object} glSource glStyle source.
  * @param {string} styleUrl Style URL.
  * @param {Options} options Options.
@@ -1044,8 +1060,19 @@ export function setupLayer(glStyle, styleUrl, glLayer, options) {
     );
   } else if (glSource.type == 'raster-dem' && glLayer.type == 'hillshade') {
     const tileLayer = setupRasterLayer(glSource, styleUrl, options);
-    layer = createHillshadeLayer(tileLayer);
-    configureHillshadeLayer(layer, glSource, glLayer, options, functionCache);
+    if (shadesOnGpu(tileLayer)) {
+      layer = tileLayer;
+      configureHillshadeTileLayer(
+        layer,
+        glSource,
+        glLayer,
+        options,
+        functionCache,
+      );
+    } else {
+      layer = createHillshadeLayer(tileLayer);
+      configureHillshadeLayer(layer, glSource, glLayer, options, functionCache);
+    }
     layer.setVisible(
       glLayer.layout
         ? getValue(glLayer, 'layout', 'visibility', emptyObj, functionCache) !==

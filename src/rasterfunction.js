@@ -10,6 +10,7 @@ import ImageLayer from 'ol/layer/Image.js';
 import {getPointResolution} from 'ol/proj.js';
 import Raster from 'ol/source/Raster.js';
 import {cameraObj} from './expressions.js';
+import {hillshadeColor, hillshadeVariables} from './hillshadestyle.js';
 import {createRasterColor} from './rastercolor.js';
 import {hillshade, raster as rasterShader} from './shaders.js';
 import {getValue} from './stylefunction.js';
@@ -109,12 +110,143 @@ export function configureRasterOpLayer(layer, glLayer, options, functionCache) {
 }
 
 /**
+ * Resolves the hillshade paint properties of a style layer for a view.
+ * @param {Object} data Object to store the values in.
+ * @param {Object} glSource The Mapbox/MapLibre Style source object.
+ * @param {Object} glLayer The Mapbox/MapLibre Style layer object.
+ * @param {Object} options Options including `resolutions` and `projection`.
+ * @param {Object} functionCache Cache for style functions.
+ * @param {number} resolution View resolution.
+ * @param {import("ol/coordinate.js").Coordinate} center View center.
+ */
+function resolveHillshade(
+  data,
+  glSource,
+  glLayer,
+  options,
+  functionCache,
+  resolution,
+  center,
+) {
+  data.resolution = getPointResolution(
+    options.projection || 'EPSG:3857',
+    resolution,
+    center,
+    'm',
+  );
+  const zoom = getZoomForResolution(
+    resolution,
+    options.resolutions || defaultResolutions,
+  );
+  cameraObj.zoom = zoom;
+  cameraObj.distanceFromCenter = 0;
+  data.zoom = zoom;
+  data.encoding = glSource.encoding;
+
+  // Hillshade method (standard, basic, combined, igor, multidirectional)
+  data.method =
+    getValue(glLayer, 'paint', 'hillshade-method', emptyObj, functionCache) ||
+    'standard';
+
+  data.exaggeration = getValue(
+    glLayer,
+    'paint',
+    'hillshade-exaggeration',
+    emptyObj,
+    functionCache,
+  );
+
+  // Illumination directions - normalize to array (for multidirectional)
+  let dirValue = getValue(
+    glLayer,
+    'paint',
+    'hillshade-illumination-direction',
+    emptyObj,
+    functionCache,
+  );
+  if (dirValue === null || dirValue === undefined) {
+    dirValue = 335;
+  }
+  data.azimuths = Array.isArray(dirValue) ? dirValue : [dirValue];
+  data.sunAz = data.azimuths[0];
+
+  // Illumination altitudes - normalize to array (for basic, combined, multidirectional)
+  let altValue = getValue(
+    glLayer,
+    'paint',
+    'hillshade-illumination-altitude',
+    emptyObj,
+    functionCache,
+  );
+  if (altValue === null || altValue === undefined) {
+    altValue = 45;
+  }
+  data.altitudes = Array.isArray(altValue) ? altValue : [altValue];
+
+  // Helper to unwrap Color values from expression wrappers
+  function unwrapColor(val) {
+    if (val && val.values) {
+      return val.values[0];
+    }
+    return val;
+  }
+
+  // Helper to parse color array properties.
+  // colorArray values may be a single color string, a Color object,
+  // or an array of color strings (for multidirectional).
+  // Must distinguish ["#ff0000", "#00ff00"] from ["interpolate", ...].
+  /**
+   * @param {import('./stylefunction.js').PropertyOf<'paint'>} property Name.
+   * @return {Array<Color>|undefined} The colors.
+   */
+  function getColorArray(property) {
+    const raw = glLayer.paint?.[property];
+    if (
+      Array.isArray(raw) &&
+      raw.length > 0 &&
+      typeof raw[0] === 'string' &&
+      Color.parse(raw[0]) !== undefined
+    ) {
+      // Array of color strings - parse each individually
+      return raw.map((c) => Color.parse(c));
+    }
+    // Single value or expression - use getValue
+    let val = getValue(glLayer, 'paint', property, emptyObj, functionCache);
+    val = unwrapColor(val);
+    return val ? [val] : undefined;
+  }
+
+  data.highlightColors = getColorArray('hillshade-highlight-color');
+  data.highlightColor = data.highlightColors?.[0] || defaultHighlightColor;
+  if (!data.highlightColors) {
+    data.highlightColors = [data.highlightColor];
+  }
+
+  data.shadowColors = getColorArray('hillshade-shadow-color');
+  data.shadowColor = data.shadowColors?.[0] || defaultShadowColor;
+  if (!data.shadowColors) {
+    data.shadowColors = [data.shadowColor];
+  }
+
+  data.accentColor =
+    unwrapColor(
+      getValue(
+        glLayer,
+        'paint',
+        'hillshade-accent-color',
+        emptyObj,
+        functionCache,
+      ),
+    ) || defaultAccentColor;
+}
+
+/**
  * Attaches the `beforeoperations` event handler to a hillshade layer.
  * Reads hillshade paint properties from the style and passes them to the shader.
  * @param {ImageLayer<Raster>} layer The hillshade layer.
  * @param {Object} glSource The Mapbox/MapLibre Style source object.
  * @param {Object} glLayer The Mapbox/MapLibre Style layer object.
- * @param {Object} options Options including `projection` and `resolutions`.
+ * @param {Object} options Options including `resolutions` and `projection`.
  * @param {Object} functionCache Cache for style functions.
  */
 export function configureHillshadeLayer(
@@ -125,118 +257,80 @@ export function configureHillshadeLayer(
   functionCache,
 ) {
   layer.getSource().on('beforeoperations', function (event) {
-    const data = event.data;
-    data.resolution = getPointResolution(
-      options.projection || 'EPSG:3857',
+    resolveHillshade(
+      event.data,
+      glSource,
+      glLayer,
+      options,
+      functionCache,
       event.resolution,
       getCenter(event.extent),
-      'm',
     );
-    const zoom = getZoomForResolution(
-      event.resolution,
-      options.resolutions || defaultResolutions,
-    );
-    cameraObj.zoom = zoom;
-    cameraObj.distanceFromCenter = 0;
-    data.zoom = zoom;
-    data.encoding = glSource.encoding;
-
-    // Hillshade method (standard, basic, combined, igor, multidirectional)
-    data.method =
-      getValue(glLayer, 'paint', 'hillshade-method', emptyObj, functionCache) ||
-      'standard';
-
-    data.exaggeration = getValue(
-      glLayer,
-      'paint',
-      'hillshade-exaggeration',
-      emptyObj,
-      functionCache,
-    );
-
-    // Illumination directions - normalize to array (for multidirectional)
-    let dirValue = getValue(
-      glLayer,
-      'paint',
-      'hillshade-illumination-direction',
-      emptyObj,
-      functionCache,
-    );
-    if (dirValue === null || dirValue === undefined) {
-      dirValue = 335;
-    }
-    data.azimuths = Array.isArray(dirValue) ? dirValue : [dirValue];
-    data.sunAz = data.azimuths[0];
-
-    // Illumination altitudes - normalize to array (for basic, combined, multidirectional)
-    let altValue = getValue(
-      glLayer,
-      'paint',
-      'hillshade-illumination-altitude',
-      emptyObj,
-      functionCache,
-    );
-    if (altValue === null || altValue === undefined) {
-      altValue = 45;
-    }
-    data.altitudes = Array.isArray(altValue) ? altValue : [altValue];
-
-    // Helper to unwrap Color values from expression wrappers
-    function unwrapColor(val) {
-      if (val && val.values) {
-        return val.values[0];
-      }
-      return val;
-    }
-
-    // Helper to parse color array properties.
-    // colorArray values may be a single color string, a Color object,
-    // or an array of color strings (for multidirectional).
-    // Must distinguish ["#ff0000", "#00ff00"] from ["interpolate", ...].
-    /**
-     * @param {import('./stylefunction.js').PropertyOf<'paint'>} property Name.
-     * @return {Array<Color>|undefined} The colors.
-     */
-    function getColorArray(property) {
-      const raw = glLayer.paint?.[property];
-      if (
-        Array.isArray(raw) &&
-        raw.length > 0 &&
-        typeof raw[0] === 'string' &&
-        Color.parse(raw[0]) !== undefined
-      ) {
-        // Array of color strings - parse each individually
-        return raw.map((c) => Color.parse(c));
-      }
-      // Single value or expression - use getValue
-      let val = getValue(glLayer, 'paint', property, emptyObj, functionCache);
-      val = unwrapColor(val);
-      return val ? [val] : undefined;
-    }
-
-    data.highlightColors = getColorArray('hillshade-highlight-color');
-    data.highlightColor = data.highlightColors?.[0] || defaultHighlightColor;
-    if (!data.highlightColors) {
-      data.highlightColors = [data.highlightColor];
-    }
-
-    data.shadowColors = getColorArray('hillshade-shadow-color');
-    data.shadowColor = data.shadowColors?.[0] || defaultShadowColor;
-    if (!data.shadowColors) {
-      data.shadowColors = [data.shadowColor];
-    }
-
-    data.accentColor =
-      unwrapColor(
-        getValue(
-          glLayer,
-          'paint',
-          'hillshade-accent-color',
-          emptyObj,
-          functionCache,
-        ),
-      ) || defaultAccentColor;
   });
+}
+
+/**
+ * @param {Object<string, number>} previous Previous variables.
+ * @param {Object<string, number>} variables Variables with the same names.
+ * @return {boolean} A value differs.
+ */
+function variablesChanged(previous, variables) {
+  for (const name in variables) {
+    if (variables[name] !== previous[name]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Shades relief on the GPU with the style of a tile layer that renders with
+ * WebGPU, instead of a Raster source.
+ * @param {import("ol/layer/Tile.js").default} layer The DEM tile layer.
+ * @param {Object} glSource The Mapbox/MapLibre Style source object.
+ * @param {Object} glLayer The Mapbox/MapLibre Style layer object.
+ * @param {Object} options Options including `resolutions` and `projection`.
+ * @param {Object} functionCache Cache for style functions.
+ */
+export function configureHillshadeTileLayer(
+  layer,
+  glSource,
+  glLayer,
+  options,
+  functionCache,
+) {
+  const data = {};
+  /** @type {Object<string, number>|undefined} */
+  let previous;
+  const update = (frameState) => {
+    const viewState = frameState.viewState;
+    resolveHillshade(
+      data,
+      glSource,
+      glLayer,
+      options,
+      functionCache,
+      viewState.resolution,
+      viewState.center,
+    );
+    const variables = hillshadeVariables(
+      data,
+      data.resolution / viewState.resolution,
+    );
+    // Changes the layer, so only when a value changed.
+    if (!previous || variablesChanged(previous, variables)) {
+      previous = variables;
+      /** @type {any} */ (layer).updateStyleVariables(variables);
+    }
+  };
+  /** @type {any} */ (layer).setStyle({
+    variables: hillshadeVariables(),
+    color: hillshadeColor(
+      glSource.encoding,
+      getValue(glLayer, 'paint', 'hillshade-method', emptyObj, functionCache),
+    ),
+  });
+  layer.on('prerender', (event) => update(event.frameState));
 }
 
 /**
