@@ -1,0 +1,82 @@
+{
+  "version": 8,
+  "name": "GeoJSON fill pattern",
+  "center": [10.007, 50.012],
+  "zoom": 14.5,
+  "sprite": "./fill-pattern-sprite",
+  "sources": {
+    "parcels": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "id": "west-field",
+            "properties": {"kind": "field"},
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [[[9.988, 50], [10, 50], [10, 50.012], [9.988, 50.012], [9.988, 50]]]
+            }
+          },
+          {
+            "type": "Feature",
+            "id": "reserve",
+            "properties": {"kind": "reserve"},
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [[[10, 50], [10.014, 50], [10.014, 50.012], [10.009, 50.01], [10, 50.012], [10, 50]]]
+            }
+          },
+          {
+            "type": "Feature",
+            "id": "east-field",
+            "properties": {"kind": "field"},
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [[[10.014, 50], [10.026, 50], [10.026, 50.012], [10.014, 50.012], [10.014, 50]]]
+            }
+          },
+          {
+            "type": "Feature",
+            "id": "north-field",
+            "properties": {"kind": "meadow"},
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [[[10, 50.012], [10.026, 50.012], [10.026, 50.024], [10, 50.024], [10, 50.012]]]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "parcel-fills",
+      "type": "fill",
+      "source": "parcels",
+      "paint": {
+        "fill-color": ["match", ["get", "kind"], "field", "#d9e1c8", "meadow", "#c7d7b4", "#e2dac0"]
+      }
+    },
+    {
+      "id": "reserve-hatch",
+      "type": "fill",
+      "source": "parcels",
+      "filter": ["==", ["get", "kind"], "reserve"],
+      "paint": {
+        "fill-pattern": "diagonal-hatch",
+        "fill-color": ["to-color", ["feature-state", "tint"]]
+      }
+    },
+    {
+      "id": "parcel-borders",
+      "type": "line",
+      "source": "parcels",
+      "paint": {
+        "line-color": "#88947d",
+        "line-width": 1.5
+      }
+    }
+  ]
+}
