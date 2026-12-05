@@ -1036,6 +1036,7 @@ describe('stylefunction', function () {
     });
 
     it('draws the pattern from the sprite after an SDF icon was drawn', async function () {
+      style.layers[0].paint['fill-color'] = 'red';
       style.layers.push({
         id: 'icon',
         type: 'symbol',
@@ -1072,6 +1073,75 @@ describe('stylefunction', function () {
       should(image.getContext('2d').getImageData(0, 0, width, height).data).eql(
         expectedContext.getImageData(0, 0, width, height).data,
       );
+    });
+
+    it('does not tint SDF fill patterns without a fill color', async function () {
+      const styleFunction = await createStyleFunction({
+        ...spriteData,
+        amenity_firestation: {
+          ...spriteData.amenity_firestation,
+          sdf: true,
+        },
+      });
+      const pattern = getPattern(styleFunction, 1);
+
+      const sprite = new Image();
+      sprite.src = '/fixtures/sprites.png';
+      await sprite.decode();
+      const {x, y, width, height} = spriteData.amenity_firestation;
+      const expected = document.createElement('canvas');
+      expected.width = width;
+      expected.height = height;
+      const expectedContext = expected.getContext('2d');
+      expectedContext.drawImage(
+        sprite,
+        x,
+        y,
+        width,
+        height,
+        0,
+        0,
+        width,
+        height,
+      );
+      const image = sharedIconImageCache.get(pattern.src, null).getImage(1);
+      should(image.getContext('2d').getImageData(0, 0, width, height).data).eql(
+        expectedContext.getImageData(0, 0, width, height).data,
+      );
+    });
+
+    it('colors SDF fill patterns using the fill color', async function () {
+      style.layers[0].paint['fill-color'] = 'rgba(255, 0, 0, 0.5)';
+      const styleFunction = await createStyleFunction({
+        ...spriteData,
+        amenity_firestation: {
+          ...spriteData.amenity_firestation,
+          sdf: true,
+        },
+      });
+
+      const redPattern = getPattern(styleFunction, 0.5);
+      const redImage = sharedIconImageCache
+        .get(redPattern.src, null)
+        .getImage(1);
+      const redData = redImage
+        .getContext('2d')
+        .getImageData(0, 0, redImage.width, redImage.height).data;
+      let maxAlpha = 0;
+      let maxRed = 0;
+      let hasRedPixel = false;
+      for (let i = 0; i < redData.length; i += 4) {
+        maxAlpha = Math.max(maxAlpha, redData[i + 3]);
+        maxRed = Math.max(maxRed, redData[i]);
+        if (redData[i] > 0) {
+          hasRedPixel = true;
+          should(redData[i + 1]).equal(0);
+          should(redData[i + 2]).equal(0);
+        }
+      }
+      should(hasRedPixel).equal(true);
+      should(maxRed).be.greaterThan(200);
+      should(maxAlpha).be.within(1, 64);
     });
   });
 

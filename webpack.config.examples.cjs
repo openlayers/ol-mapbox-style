@@ -1,4 +1,4 @@
-const {readdirSync} = require('fs');
+const {existsSync, readdirSync} = require('fs');
 const {join, resolve} = require('path');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
@@ -58,12 +58,13 @@ function getHtmlTemplates(dirName) {
   // create the array of HTML plugins.
   const template = join(dirName, '_template.html');
   getExamples(dirName, (entryName, filename) => {
+    const exampleTemplate = join(dirName, entryName + '.html');
     html_conf.push(
       new HtmlWebpackPlugin({
         title: entryName,
         // ensure each output has a unique filename
         filename: entryName + '.html',
-        template,
+        template: existsSync(exampleTemplate) ? exampleTemplate : template,
         // without specifying chunks, all chunks are
         //  included with the file.
         chunks: ['common', entryName],

@@ -728,6 +728,22 @@ export function stylefunction(
                   : fillIcon.toString();
               const spriteImage = getSpriteImageForIcon(icon, spriteImages);
               if (spriteData && spriteData[icon] && spriteImage) {
+                const spriteImageData = spriteData[icon];
+                const patternColor =
+                  layer.type === 'fill' &&
+                  spriteImageData.sdf &&
+                  paint['fill-color'] !== undefined
+                    ? Color.parse(
+                        getValue(
+                          layer,
+                          'paint',
+                          'fill-color',
+                          f,
+                          functionCache,
+                          featureState,
+                        ),
+                      )
+                    : null;
                 ++stylesLength;
                 style = styles[stylesLength];
                 if (
@@ -746,13 +762,19 @@ export function stylefunction(
                 // Rounded, so zoom dependent opacity does not create a pattern
                 // for every fractional zoom level.
                 const patternOpacity = Math.round(opacity * 100) / 100;
+                const patternColorKey = patternColor
+                  ? `.${patternColor.r},${patternColor.g},${patternColor.b},${patternColor.a}`
+                  : '';
                 const patternKey =
-                  patternKeyPrefix + icon + '.' + patternOpacity;
+                  patternKeyPrefix +
+                  icon +
+                  '.' +
+                  patternOpacity +
+                  patternColorKey;
                 // The pattern is registered in the shared icon image cache, where
                 // `src` of a pattern descriptor is looked up. The cache may have
                 // expired it, in which case it is registered again.
                 if (!sharedIconImageCache.get(patternKey, null)) {
-                  const spriteImageData = spriteData[icon];
                   const canvas = createCanvas(
                     spriteImageData.width,
                     spriteImageData.height,
@@ -760,18 +782,33 @@ export function stylefunction(
                   const ctx = /** @type {CanvasRenderingContext2D} */ (
                     canvas.getContext('2d')
                   );
-                  ctx.globalAlpha = patternOpacity;
-                  ctx.drawImage(
-                    spriteImage.image,
-                    spriteImageData.x,
-                    spriteImageData.y,
-                    spriteImageData.width,
-                    spriteImageData.height,
-                    0,
-                    0,
-                    spriteImageData.width,
-                    spriteImageData.height,
-                  );
+                  ctx.globalAlpha =
+                    patternOpacity * (patternColor ? patternColor.a : 1);
+                  if (patternColor) {
+                    const sdfColor = {
+                      r: patternColor.a ? patternColor.r / patternColor.a : 0,
+                      g: patternColor.a ? patternColor.g / patternColor.a : 0,
+                      b: patternColor.a ? patternColor.b / patternColor.a : 0,
+                      a: 1,
+                    };
+                    ctx.drawImage(
+                      drawSDF(spriteImage.image, spriteImageData, sdfColor),
+                      0,
+                      0,
+                    );
+                  } else {
+                    ctx.drawImage(
+                      spriteImage.image,
+                      spriteImageData.x,
+                      spriteImageData.y,
+                      spriteImageData.width,
+                      spriteImageData.height,
+                      0,
+                      0,
+                      spriteImageData.width,
+                      spriteImageData.height,
+                    );
+                  }
                   getIconImage(
                     canvas,
                     patternKey,

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge">
+  <meta name="viewport" content="initial-scale=1.0, user-scalable=no, width=device-width">
+  <title>GeoJSON fill pattern</title>
+  <style>
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      background: #edf0e7;
+    }
+
+    .pattern-controls {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid #999;
+      background: #fff;
+      color: #222;
+      font: 14px sans-serif;
+    }
+
+    .pattern-controls input {
+      width: 36px;
+      height: 28px;
+      padding: 0;
+      border: 0;
+      background: none;
+      cursor: pointer;
+    }
+
+    .pattern-controls output {
+      min-width: 6ch;
+    }
+
+    @media (max-width: 520px) {
+      .pattern-controls {
+        bottom: 10px;
+        left: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <section class="pattern-controls" aria-label="Pattern color">
+    <label for="pattern-tint">Change hatch tint:</label>
+    <input id="pattern-tint" type="color" value="#b84f39">
+    <output id="pattern-tint-value" for="pattern-tint" aria-live="polite">#B84F39</output>
+  </section>
+</body>
+</html>
