@@ -11,6 +11,7 @@ import {getTopLeft} from 'ol/extent.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
 import MVT from 'ol/format/MVT.js';
 import {WORKER_OFFSCREEN_CANVAS} from 'ol/has.js';
+import BaseTileLayer from 'ol/layer/BaseTile.js';
 import LayerGroup from 'ol/layer/Group.js';
 import Layer from 'ol/layer/Layer.js';
 import TileLayer from 'ol/layer/Tile.js';
@@ -38,12 +39,12 @@ import {
 } from './mapbox.js';
 import {
   configureHillshadeLayer,
-  configureHillshadeTileLayer,
   configureRasterOpLayer,
   createHillshadeLayer,
   createRasterOpLayer,
+  getRasterInterpolate,
   prerenderRasterLayer,
-  rasterOperationKeys,
+  styleRasterLayer,
 } from './rasterfunction.js';
 import {
   _colorWithOpacity,
@@ -185,7 +186,7 @@ function completeOptions(styleUrl, options) {
  *  * `mapbox-layers`: The `id`s of the Mapbox/MapLibre Style document's layers that are
  *    included in the OpenLayers layer.
  *
- * @param {VectorTileLayer|VectorLayer} layer OpenLayers layer. When the layer has a source configured,
+ * @param {VectorTileLayer|VectorLayer|BaseTileLayer} layer OpenLayers layer. When the layer has a source configured,
  * it will be modified to use the configuration from the glStyle's `source`. Options specified on the
  * layer's source will override those from the glStyle's `source`, except for `url` and
  * `tileUrlFunction`. When the source projection is the default (`EPSG:3857`), the `tileGrid` will
@@ -267,6 +268,36 @@ export function applyStyle(
         // the standard Canvas2D ones can be used. Fall back to checking the layer
         // when it does not have a source yet.
         const layerSource = /** @type {Layer} */ (layer).getSource();
+        if (
+          layer instanceof BaseTileLayer &&
+          !(layer instanceof VectorTileLayer)
+        ) {
+          const glLayer = glStyle.layers.find((l) =>
+            Array.isArray(sourceOrLayers)
+              ? sourceOrLayers.includes(l.id)
+              : sourceOrLayers
+                ? l.source === sourceOrLayers
+                : /^raster/.test(glStyle.sources[l.source]?.type),
+          );
+          const glSource = glLayer && glStyle.sources[glLayer.source];
+          const functionCache = getFunctionCache(glStyle);
+          const opts = Object.assign({}, options, {resolutions});
+          if (
+            !glLayer ||
+            !styleRasterLayer(layer, glSource, glLayer, opts, functionCache)
+          ) {
+            return reject(new Error('Cannot apply the style to a tile layer'));
+          }
+          layer.set('mapbox-source', glLayer.source);
+          layer.set('mapbox-layers', [glLayer.id]);
+          if (!updateSource || layer.getSource()) {
+            return resolve();
+          }
+          const interpolate = getRasterInterpolate(glLayer, functionCache);
+          return setupRasterSource(glSource, styleUrl, opts, interpolate)
+            .then((source) => resolve(layer.setSource(source)))
+            .catch(reject);
+        }
         let isVectorTile;
         if (layerSource) {
           if (layerSource instanceof VectorTileSource) {
@@ -425,7 +456,7 @@ export function applyStyle(
               }
             }
             style = applyStylefunction(
-              layer,
+              /** @type {VectorLayer|VectorTileLayer} */ (layer),
               glStyle,
               sourceOrLayers,
               resolutions,
@@ -441,13 +472,15 @@ export function applyStyle(
               options.getImage,
               layerProperty,
             );
-            if (!layer.getStyle()) {
+            if (
+              !(/** @type {VectorLayer|VectorTileLayer} */ (layer).getStyle())
+            ) {
               reject(new Error(`Nothing to show for source [${sourceId}]`));
             } else {
               assignSource().then(resolve).catch(reject);
             }
           } else if (style) {
-            layer.setStyle(style);
+            /** @type {VectorLayer|VectorTileLayer} */ (layer).setStyle(style);
             assignSource().then(resolve).catch(reject);
           } else {
             reject(new Error('Something went wrong trying to apply style.'));
@@ -1024,35 +1057,51 @@ export function setupLayer(glStyle, styleUrl, glLayer, options, mapOrGroup) {
     layer = setupVectorLayer(
       /** @type {Promise<VectorTileSource>} */ (sourceCache[glSourceId]),
     );
-  } else if (glSource.type == 'raster') {
-    const requiresOperations = !!Object.keys(glLayer.paint || {}).find(
-      (key) => {
-        return rasterOperationKeys.includes(key);
+  } else if (
+    glSource.type == 'raster' ||
+    (glSource.type == 'raster-dem' && type == 'hillshade')
+  ) {
+    const tileLayer = setupRasterLayer(
+      glSource,
+      styleUrl,
+      options,
+      getRasterInterpolate(glLayer, functionCache),
+    );
+    // Shade relief on the GPU when the tile layer takes a raster style. If it
+    // turns out to render with Canvas 2D, switch to an image layer with a
+    // Raster source.
+    const styled = styleRasterLayer(
+      tileLayer,
+      glSource,
+      glLayer,
+      options,
+      functionCache,
+      () => {
+        const hillshadeLayer = createHillshadeLayer(
+          new TileLayer({source: tileLayer.getSource()}),
+        );
+        configureHillshadeLayer(
+          hillshadeLayer,
+          glSource,
+          glLayer,
+          options,
+          functionCache,
+        );
+        replaceLayer(mapOrGroup, tileLayer, hillshadeLayer);
       },
     );
-
-    const interpolate =
-      getValue(
-        glLayer,
-        'paint',
-        'raster-resampling',
-        emptyObj,
-        functionCache,
-      ) === 'nearest'
-        ? false
-        : undefined;
-
-    if (requiresOperations) {
-      const tileLayer = setupRasterLayer(
-        glSource,
-        styleUrl,
-        options,
-        interpolate,
-      );
+    if (styled) {
+      layer = tileLayer;
+    } else if (type == 'hillshade') {
+      layer = createHillshadeLayer(tileLayer);
+      configureHillshadeLayer(layer, glSource, glLayer, options, functionCache);
+    } else {
       layer = createRasterOpLayer(tileLayer);
       configureRasterOpLayer(layer, glLayer, options, functionCache);
-    } else {
-      layer = setupRasterLayer(glSource, styleUrl, options, interpolate);
+      layer.on(
+        'prerender',
+        prerenderRasterLayer(glLayer, layer, functionCache),
+      );
     }
     layer.setVisible(
       glLayer.layout
@@ -1060,8 +1109,6 @@ export function setupLayer(glStyle, styleUrl, glLayer, options, mapOrGroup) {
             'none'
         : true,
     );
-
-    layer.on('prerender', prerenderRasterLayer(glLayer, layer, functionCache));
   } else if (glSource.type == 'geojson') {
     const sourceCache = getSourceCache(glStyle);
     if (!sourceCache[glSourceId]) {
@@ -1069,42 +1116,6 @@ export function setupLayer(glStyle, styleUrl, glLayer, options, mapOrGroup) {
     }
     layer = setupGeoJSONLayer(
       /** @type {VectorSource} */ (sourceCache[glSourceId]),
-    );
-  } else if (glSource.type == 'raster-dem' && glLayer.type == 'hillshade') {
-    const tileLayer = setupRasterLayer(glSource, styleUrl, options);
-    if (typeof (/** @type {any} */ (tileLayer).setStyle) === 'function') {
-      // Attempt a tile layer with a raster style. If not supported, switch to an
-      // image layer with a raster source.
-      layer = tileLayer;
-      configureHillshadeTileLayer(
-        layer,
-        glSource,
-        glLayer,
-        options,
-        functionCache,
-        () => {
-          const hillshadeLayer = createHillshadeLayer(
-            new TileLayer({source: tileLayer.getSource()}),
-          );
-          configureHillshadeLayer(
-            hillshadeLayer,
-            glSource,
-            glLayer,
-            options,
-            functionCache,
-          );
-          replaceLayer(mapOrGroup, tileLayer, hillshadeLayer);
-        },
-      );
-    } else {
-      layer = createHillshadeLayer(tileLayer);
-      configureHillshadeLayer(layer, glSource, glLayer, options, functionCache);
-    }
-    layer.setVisible(
-      glLayer.layout
-        ? getValue(glLayer, 'layout', 'visibility', emptyObj, functionCache) !==
-            'none'
-        : true,
     );
   }
   if (layer) {
