@@ -3,10 +3,12 @@ import MVT from 'ol/format/MVT.js';
 import {Polygon} from 'ol/geom.js';
 import ImageLayer from 'ol/layer/Image.js';
 import Layer from 'ol/layer/Layer.js';
+import TileLayer from 'ol/layer/Tile.js';
 import VectorLayer from 'ol/layer/Vector.js';
 import VectorTileLayer from 'ol/layer/VectorTile.js';
 import {get} from 'ol/proj.js';
 import Source from 'ol/source/Source.js';
+import TileJSON from 'ol/source/TileJSON.js';
 import VectorSource from 'ol/source/Vector.js';
 import VectorTileSource from 'ol/source/VectorTile.js';
 import {createXYZ} from 'ol/tilegrid.js';
@@ -467,6 +469,75 @@ describe('applyStyle with non-Canvas2D layers', function () {
           done(err);
         }
       });
+  });
+});
+
+describe('applyStyle with tile layers', function () {
+  // Tile layer that takes a raster style, like ol/layer/WebGLTile
+  class StyleableTileLayer extends TileLayer {
+    setStyle(style) {
+      this.testStyle = style;
+    }
+    updateStyleVariables(variables) {
+      this.testVariables = variables;
+    }
+  }
+
+  it('applies a hillshade layer as raster style', async function () {
+    const layer = new StyleableTileLayer();
+    await applyStyle(layer, '/fixtures/raster-dem.json');
+    should(layer.testStyle.color[0]).equal('color');
+    should(layer.testStyle.variables).be.an.Object();
+    should(layer.get('mapbox-source')).equal('dem');
+    should(layer.get('mapbox-layers')).eql(['hillshading']);
+    should(layer.getSource()).be.instanceof(TileJSON);
+  });
+
+  it('selects the hillshade layer by source or layer id', async function () {
+    const bySource = new StyleableTileLayer();
+    await applyStyle(bySource, '/fixtures/raster-dem.json', 'dem');
+    should(bySource.get('mapbox-layers')).eql(['hillshading']);
+    const byLayer = new StyleableTileLayer();
+    await applyStyle(byLayer, '/fixtures/raster-dem.json', {
+      layers: ['hillshading'],
+    });
+    should(byLayer.get('mapbox-layers')).eql(['hillshading']);
+  });
+
+  it('keeps the source of the layer', async function () {
+    const source = new TileJSON({url: '/fixtures/tilejson.raster.json'});
+    const layer = new StyleableTileLayer({source});
+    await applyStyle(layer, '/fixtures/raster-dem.json');
+    should(layer.getSource()).equal(source);
+    should(layer.testStyle).be.an.Object();
+  });
+
+  it('applies a raster layer to a plain tile layer', async function () {
+    const layer = new TileLayer();
+    await applyStyle(layer, '/fixtures/wms.json', 'states');
+    should(layer.get('mapbox-source')).equal('states');
+    should(layer.get('mapbox-layers')).eql(['states-wms']);
+    should(layer.getSource()).be.instanceof(TileJSON);
+  });
+
+  it('does not create a source with updateSource: false', async function () {
+    const layer = new StyleableTileLayer();
+    await applyStyle(layer, '/fixtures/raster-dem.json', {
+      updateSource: false,
+    });
+    should(layer.getSource()).be.null();
+    should(layer.testStyle).be.an.Object();
+  });
+
+  it('rejects a style layer that needs another layer type', async function () {
+    const layer = new StyleableTileLayer();
+    try {
+      await applyStyle(layer, '/fixtures/osm-liberty/style.json', ['water']);
+    } catch (e) {
+      should(e.message).match(/Cannot apply the style to a tile layer/);
+      return;
+    }
+    throw new Error('Expected rejection');
   });
 });
 

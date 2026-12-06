@@ -287,12 +287,12 @@ function variablesChanged(previous, variables) {
  * Shades relief on the GPU with the style of the DEM tile layer, instead of a
  * Raster source. Calls `onCanvas` when the layer turns out to render with
  * Canvas 2D, which cannot apply the style.
- * @param {import("ol/layer/Tile.js").default} layer The DEM tile layer.
+ * @param {import("ol/layer/BaseTile.js").default<any, any>} layer The DEM tile layer.
  * @param {Object} glSource The Mapbox/MapLibre Style source object.
  * @param {Object} glLayer The Mapbox/MapLibre Style layer object.
  * @param {Object} options Options including `resolutions` and `projection`.
  * @param {Object} functionCache Cache for style functions.
- * @param {function(): void} onCanvas Called outside of rendering when the
+ * @param {function(): void} [onCanvas] Called outside of rendering when the
  * layer renders with Canvas 2D.
  */
 export function configureHillshadeTileLayer(
@@ -338,7 +338,9 @@ export function configureHillshadeTileLayer(
   layer.once('prerender', (event) => {
     const context = /** @type {any} */ (event.context);
     if (context && typeof context.drawImage === 'function') {
-      setTimeout(onCanvas);
+      if (onCanvas) {
+        setTimeout(onCanvas);
+      }
       return;
     }
     update(event.frameState);
@@ -378,6 +380,70 @@ export function prerenderRasterLayer(glLayer, layer, functionCache) {
       updateRasterLayerProperties(glLayer, layer, zoom, functionCache);
     }
   };
+}
+
+/**
+ * @param {Object} glLayer The Mapbox/MapLibre Style layer object.
+ * @param {Object} functionCache Cache for style functions.
+ * @return {boolean|undefined} `false` for nearest neighbor resampling.
+ */
+export function getRasterInterpolate(glLayer, functionCache) {
+  return glLayer.type === 'raster' &&
+    getValue(glLayer, 'paint', 'raster-resampling', emptyObj, functionCache) ===
+      'nearest'
+    ? false
+    : undefined;
+}
+
+/**
+ * Styles a tile layer like a `raster` or `hillshade` style layer, which is
+ * what `stylefunction()` is for vector layers.
+ * @param {import("ol/layer/BaseTile.js").default<any, any>} layer Tile layer.
+ * @param {Object} glSource The Mapbox/MapLibre Style source object.
+ * @param {Object} glLayer The Mapbox/MapLibre Style layer object.
+ * @param {Object} options Options including `resolutions` and `projection`.
+ * @param {Object} functionCache Cache for style functions.
+ * @param {function(): void} [onCanvas] Called when a hillshade layer renders
+ * with Canvas 2D, which cannot apply the style.
+ * @return {boolean} The tile layer can render the style layer. If not, it
+ * needs a Raster source, see `createRasterOpLayer` and `createHillshadeLayer`.
+ */
+export function styleRasterLayer(
+  layer,
+  glSource,
+  glLayer,
+  options,
+  functionCache,
+  onCanvas,
+) {
+  if (glLayer.type === 'hillshade' && glSource?.type === 'raster-dem') {
+    if (typeof (/** @type {any} */ (layer).setStyle) !== 'function') {
+      return false;
+    }
+    configureHillshadeTileLayer(
+      layer,
+      glSource,
+      glLayer,
+      options,
+      functionCache,
+      onCanvas,
+    );
+  } else if (
+    glLayer.type !== 'raster' ||
+    Object.keys(glLayer.paint || {}).some((key) =>
+      rasterOperationKeys.includes(key),
+    )
+  ) {
+    return false;
+  } else {
+    layer.on('prerender', prerenderRasterLayer(glLayer, layer, functionCache));
+  }
+  layer.setVisible(
+    !glLayer.layout ||
+      getValue(glLayer, 'layout', 'visibility', emptyObj, functionCache) !==
+        'none',
+  );
+  return true;
 }
 
 /**
