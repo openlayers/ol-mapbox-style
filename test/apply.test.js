@@ -5,10 +5,12 @@ import View from 'ol/View.js';
 import {containsExtent} from 'ol/extent.js';
 import Point from 'ol/geom/Point.js';
 import LayerGroup from 'ol/layer/Group.js';
+import TileLayer from 'ol/layer/Tile.js';
 import VectorLayer from 'ol/layer/Vector.js';
 import VectorTileLayer from 'ol/layer/VectorTile.js';
 import {METERS_PER_UNIT, get as getProjection, toLonLat} from 'ol/proj.js';
 import {register} from 'ol/proj/proj4.js';
+import RenderEvent from 'ol/render/Event.js';
 import RasterSource from 'ol/source/Raster.js';
 import TileSource from 'ol/source/Tile.js';
 import VectorSource from 'ol/source/Vector.js';
@@ -239,6 +241,57 @@ describe('ol-mapbox-style', function () {
         const rasterDem = map.getLayers().item(0);
         should(rasterDem.get('mapbox-layers')).eql(['hillshading']);
         should(rasterDem.getSource()).be.instanceof(RasterSource);
+      });
+
+      describe('with raster styles', function () {
+        const proto = /** @type {any} */ (TileLayer.prototype);
+        const names = ['setStyle'];
+        let original;
+        beforeEach(function () {
+          original = names.map((name) =>
+            Object.getOwnPropertyDescriptor(proto, name),
+          );
+          proto.setStyle = function (style) {
+            this.testStyle = style;
+          };
+        });
+        afterEach(function () {
+          names.forEach((name, i) => {
+            if (original[i]) {
+              Object.defineProperty(proto, name, original[i]);
+            } else {
+              delete proto[name];
+            }
+          });
+        });
+
+        it('shades with the tile layer style', async function () {
+          const olMap = await apply(
+            document.createElement('div'),
+            './fixtures/raster-dem.json',
+          );
+          const hillshade = /** @type {any} */ (olMap.getLayers().item(0));
+          should(hillshade).be.instanceof(TileLayer);
+          should(hillshade.get('mapbox-layers')).eql(['hillshading']);
+          should(hillshade.testStyle.color[0]).equal('color');
+        });
+
+        it('falls back to a Raster source when rendered with Canvas 2D', async function () {
+          const olMap = await apply(
+            document.createElement('div'),
+            './fixtures/raster-dem.json',
+          );
+          const tileLayer = olMap.getLayers().item(0);
+          const context = document.createElement('canvas').getContext('2d');
+          tileLayer.dispatchEvent(
+            new RenderEvent('prerender', undefined, undefined, context),
+          );
+          await new Promise((resolve) => setTimeout(resolve));
+          const hillshade = /** @type {any} */ (olMap.getLayers().item(0));
+          should(hillshade).not.equal(tileLayer);
+          should(hillshade.getSource()).be.instanceof(RasterSource);
+          should(hillshade.get('mapbox-layers')).eql(['hillshading']);
+        });
       });
     });
 
