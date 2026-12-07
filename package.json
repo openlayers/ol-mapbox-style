@@ -50,7 +50,7 @@
     "posttest": "npm run style-spec:restore"
   },
   "dependencies": {
-    "@maplibre/maplibre-gl-style-spec": "^26.4.1",
+    "@maplibre/maplibre-gl-style-spec": "^27.1.0",
     "mapbox-to-css-font": "^3.2.0"
   },
   "peerDependencies": {
