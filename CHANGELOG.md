@@ -1,5 +1,12 @@
 # Changelog
 
+## 13.11.0
+
+* Allow `applyStyle()` to style tile layers with `raster` and `hillshade` style layers, like it already does for vector (tile) layers. Raster layers that use `raster-color`, `raster-saturation`, `raster-contrast`, `raster-brightness-min`, `raster-brightness-max` or `raster-hue-rotate` are not supported yet.
+* Render `hillshade` layers on the GPU when the tile layer supports styles.
+* Support `fill-pattern` together with `fill-color` (tinting).
+* Use OpenLayers' icon placement along lines when available.
+
 ## 13.10.0
 
 * Add support for `raster-color`, `raster-color-mix` and `raster-color-range`.
