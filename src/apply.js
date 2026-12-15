@@ -658,9 +658,11 @@ function extentFromTileJSON(tileJSON, projection) {
 }
 
 function sourceOptionsFromTileJSON(glSource, tileJSON, options) {
+  // The style's tileSize takes precedence over the TileJSON's.
+  const tileSize = glSource.tileSize || tileJSON.tileSize || 512;
   const tileJSONSource = new TileJSON({
     tileJSON: tileJSON,
-    tileSize: glSource.tileSize || tileJSON.tileSize || 512,
+    tileSize: tileSize,
   });
   const tileJSONDoc = tileJSONSource.getTileJSON();
   const tileGrid = tileJSONSource.getTileGrid();
@@ -679,7 +681,7 @@ function sourceOptionsFromTileJSON(glSource, tileJSON, options) {
         : tileGrid.getOrigin(0),
       extent: extent || tileGrid.getExtent(),
       minZoom: minZoom,
-      resolutions: getTileResolutions(projection, tileJSON.tileSize).slice(
+      resolutions: getTileResolutions(projection, tileSize).slice(
         0,
         maxZoom + 1,
       ),
