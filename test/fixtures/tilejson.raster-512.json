@@ -1,0 +1,9 @@
+{
+  "tilejson": "3.0.0",
+  "tiles": [
+    "path/to/tiles/{z}/{x}/{y}.png"
+  ],
+  "tileSize": 512,
+  "maxzoom": 18,
+  "minzoom": 0
+}

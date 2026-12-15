@@ -836,9 +836,32 @@ describe('ol-mapbox-style', function () {
             const hillshadingSource = map.getLayers().item(1).getSource();
             const hillshadingTileGrid = hillshadingSource.getTileGrid();
             should(hillshadingTileGrid.getTileSize()).eql(1024);
+            should(hillshadingTileGrid.getResolution(0)).eql(
+              (2 * 20037508.342789244) / 1024,
+            );
             should(hillshadingTileGrid.getMinZoom()).eql(0);
             should(hillshadingTileGrid.getMaxZoom()).eql(20);
 
+            done();
+          })
+          .catch(function (err) {
+            done(err);
+          });
+      });
+
+      it('uses the tileSize of the TileJSON when the source has none', function (done) {
+        delete context.sources.hillshading.tileSize;
+        context.sources.hillshading.url = 'fixtures/tilejson.raster-512.json';
+        apply(target, context)
+          .then(function (map) {
+            const tileGrid = map.getLayers().item(1).getSource().getTileGrid();
+            should(tileGrid.getTileSize()).eql(512);
+            should(tileGrid.getResolution(0)).eql(
+              (2 * 20037508.342789244) / 512,
+            );
+            const extent = tileGrid.getTileCoordExtent([1, 1, 0]);
+            should(extent[0]).be.approximately(0, 1e-6);
+            should(extent[1]).be.approximately(0, 1e-6);
             done();
           })
           .catch(function (err) {
