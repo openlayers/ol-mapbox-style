@@ -669,8 +669,9 @@ function sourceOptionsFromTileJSON(glSource, tileJSON, options) {
   const projection = getProjection(options.projection || 'EPSG:3857');
   const extent = extentFromTileJSON(tileJSONDoc, projection);
   const projectionExtent = projection.getExtent();
-  const minZoom = tileJSONDoc.minzoom || 0;
-  const maxZoom = tileJSONDoc.maxzoom || 22;
+  // The style's minzoom and maxzoom take precedence over the TileJSON's.
+  const minZoom = glSource.minzoom ?? tileJSONDoc.minzoom ?? 0;
+  const maxZoom = glSource.maxzoom ?? tileJSONDoc.maxzoom ?? 22;
   /** @type {import("ol/source/VectorTile.js").Options<import("ol/render/Feature.js").default>} */
   const sourceOptions = {
     attributions: tileJSONSource.getAttributions(),

@@ -849,6 +849,34 @@ describe('ol-mapbox-style', function () {
           });
       });
 
+      it('uses minzoom and maxzoom of the style over the TileJSON', function (done) {
+        context.sources.hillshading.minzoom = 2;
+        context.sources.hillshading.maxzoom = 14;
+        apply(target, context)
+          .then(function (map) {
+            const tileGrid = map.getLayers().item(1).getSource().getTileGrid();
+            should(tileGrid.getMinZoom()).eql(2);
+            should(tileGrid.getMaxZoom()).eql(14);
+            done();
+          })
+          .catch(function (err) {
+            done(err);
+          });
+      });
+
+      it('respects a maxzoom of 0', function (done) {
+        context.sources.hillshading.maxzoom = 0;
+        apply(target, context)
+          .then(function (map) {
+            const tileGrid = map.getLayers().item(1).getSource().getTileGrid();
+            should(tileGrid.getMaxZoom()).eql(0);
+            done();
+          })
+          .catch(function (err) {
+            done(err);
+          });
+      });
+
       it('uses the tileSize of the TileJSON when the source has none', function (done) {
         delete context.sources.hillshading.tileSize;
         context.sources.hillshading.url = 'fixtures/tilejson.raster-512.json';
