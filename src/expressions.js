@@ -112,6 +112,24 @@ export function wrapImageExtraArgs(expression) {
   return expression;
 }
 
+/**
+ * @param {*} seed Seed.
+ * @return {number} Number between 0 (inclusive) and 1 (exclusive), always the
+ * same for the same seed.
+ */
+function seededRandom(seed) {
+  const text = String(seed);
+  // FNV-1a hash
+  let hash = 0x811c9dc5;
+  for (let i = 0, ii = text.length; i < ii; ++i) {
+    hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  }
+  // Mix the bits, so that similar seeds do not give similar numbers
+  hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+  hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+  return ((hash ^ (hash >>> 16)) >>> 0) / 0x100000000;
+}
+
 // Shared config object for global expression evaluation context
 export const styleConfig = {};
 export const cameraObj = {zoom: 0, distanceFromCenter: 0};
@@ -145,6 +163,16 @@ CompoundExpression.register(expressions, {
     {kind: 'value'},
     [{kind: 'string'}, {kind: 'value'}],
     (ctx, [v, c]) => v.evaluate(ctx),
+  ],
+  'random': [
+    {kind: 'number'},
+    [{kind: 'number'}, {kind: 'number'}, {kind: 'value'}],
+    (ctx, [min, max, seed]) => {
+      const lower = min.evaluate(ctx);
+      return (
+        lower + seededRandom(seed.evaluate(ctx)) * (max.evaluate(ctx) - lower)
+      );
+    },
   ],
   'measure-light': [{kind: 'number'}, [{kind: 'value'}], () => 1],
   'config': [

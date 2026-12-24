@@ -129,4 +129,35 @@ describe('Expressions', function () {
       should(getTextSize(textSize, {class: 'park'})).equal(11);
     });
   });
+
+  describe('random', function () {
+    const getTextSize = (id) =>
+      getValue(
+        {
+          id: 'test',
+          type: 'symbol',
+          layout: {'text-size': ['random', 10, 20, ['id']]},
+        },
+        'layout',
+        'text-size',
+        {type: 1, id, properties: {}},
+        {},
+      );
+
+    it('returns different numbers in the range for different seeds', function () {
+      const values = new Set();
+      for (let id = 0; id < 100; ++id) {
+        const value = getTextSize(id);
+        should(value).be.within(10, 20);
+        values.add(value);
+      }
+      should(values.size).be.above(90);
+      should(Math.min(...values)).be.below(12);
+      should(Math.max(...values)).be.above(18);
+    });
+
+    it('returns the same number for the same seed', function () {
+      should(getTextSize(42)).equal(getTextSize(42));
+    });
+  });
 });
