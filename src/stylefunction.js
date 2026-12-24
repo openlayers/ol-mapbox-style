@@ -843,55 +843,27 @@ export function stylefunction(
               ),
               opacity,
             );
-            // The outline is only drawn with antialiasing, which only fill
-            // layers can turn off
-            const antialias =
-              layer.type !== 'fill' ||
-              getValue(
-                layer,
-                'paint',
-                'fill-antialias',
-                f,
-                functionCache,
-                featureState,
-              );
-            if (antialias && layer.type + '-outline-color' in paint) {
-              strokeColor = colorWithOpacity(
-                getValue(
-                  layer,
-                  'paint',
-                  `${/** @type {'fill'} */ (layer.type)}-outline-color`,
-                  f,
-                  functionCache,
-                  featureState,
-                ),
-                opacity,
-              );
-            }
-            if (antialias && !strokeColor) {
+            if (layer.type === 'fill-extrusion') {
               strokeColor = color;
             }
-            if (color || strokeColor) {
+            if (color) {
               ++stylesLength;
               style = styles[stylesLength];
               if (
                 !style ||
-                (color && !style.getFill()) ||
-                (!color && style.getFill()) ||
+                !style.getFill() ||
                 (strokeColor && !style.getStroke()) ||
                 (!strokeColor && style.getStroke()) ||
                 style.getText()
               ) {
                 style = new Style({
-                  fill: color ? new Fill() : undefined,
+                  fill: new Fill(),
                   stroke: strokeColor ? new Stroke() : undefined,
                 });
                 styles[stylesLength] = style;
               }
-              if (color) {
-                fill = style.getFill();
-                fill.setColor(color);
-              }
+              fill = style.getFill();
+              fill.setColor(color);
               if (layer.type === 'fill-extrusion') {
                 const height = getValue(
                   layer,
@@ -922,6 +894,55 @@ export function stylefunction(
                 stroke.setWidth(0.5);
               }
               style.setZIndex(index);
+            }
+            // The outline is only drawn with antialiasing
+            if (
+              'fill-outline-color' in paint &&
+              getValue(
+                layer,
+                'paint',
+                'fill-antialias',
+                f,
+                functionCache,
+                featureState,
+              )
+            ) {
+              const outlineColor = colorWithOpacity(
+                getValue(
+                  layer,
+                  'paint',
+                  'fill-outline-color',
+                  f,
+                  functionCache,
+                  featureState,
+                ),
+                opacity,
+              );
+              if (outlineColor) {
+                ++stylesLength;
+                style = styles[stylesLength];
+                if (
+                  !style ||
+                  !style.getStroke() ||
+                  style.getFill() ||
+                  style.getText()
+                ) {
+                  style = new Style({
+                    stroke: new Stroke(),
+                  });
+                  styles[stylesLength] = style;
+                }
+                stroke = style.getStroke();
+                stroke.setColor(outlineColor);
+                stroke.setWidth(0.5);
+                // The style may have been used for a line before
+                stroke.setLineDash(null);
+                if (typeof stroke.setOffset === 'function') {
+                  stroke.setOffset(0);
+                }
+                // Above all fills of the layer
+                style.setZIndex(index + 0.5);
+              }
             }
           }
           if (fill && typeof fill.setDisplacement === 'function') {

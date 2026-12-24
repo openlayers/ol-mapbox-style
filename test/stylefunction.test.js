@@ -380,14 +380,70 @@ describe('stylefunction', function () {
           },
         });
       }
-      const outline = (id) =>
-        applyStylefunction(layer, styleObject, [id])(feature, 1)[0];
-      should(outline('antialias-true').getStroke().getColor()).eql(
-        'rgba(255,0,0,1)',
-      );
-      const style = outline('antialias-false');
-      should(style.getFill().getColor()).eql('rgba(0,0,255,1)');
-      should(style.getStroke()).be.null();
+      const getStyles = (id) =>
+        applyStylefunction(layer, styleObject, [id])(feature, 1);
+      should(getStyles('antialias-true').length).eql(2);
+      const styles = getStyles('antialias-false');
+      should(styles.length).eql(1);
+      should(styles[0].getFill().getColor()).eql('rgba(0,0,255,1)');
+      should(styles[0].getStroke()).be.null();
+    });
+
+    it('renders fills without a stroke', function () {
+      const styleObject = JSON.parse(JSON.stringify(states));
+      styleObject.layers.push({
+        'id': 'fill',
+        'type': 'fill',
+        'source': 'states',
+        'paint': {'fill-color': 'blue'},
+      });
+      const styleFn = applyStylefunction(layer, styleObject, ['fill']);
+      const styles = styleFn(feature, 1);
+      should(styles.length).eql(1);
+      should(styles[0].getStroke()).be.null();
+    });
+
+    it('renders the outline above the fills of the layer', function () {
+      const styleObject = JSON.parse(JSON.stringify(states));
+      styleObject.layers = [
+        {
+          'id': 'line',
+          'type': 'line',
+          'source': 'states',
+          'filter': ['==', ['get', 'line'], true],
+          'paint': {
+            'line-dasharray': [1, 2],
+            'line-offset': 3,
+          },
+        },
+        {
+          'id': 'outline',
+          'type': 'fill',
+          'source': 'states',
+          'filter': ['!=', ['get', 'line'], true],
+          'paint': {
+            'fill-color': ['get', 'color'],
+            'fill-outline-color': 'red',
+          },
+        },
+      ];
+      const styleFn = applyStylefunction(layer, styleObject, 'states');
+      feature.setProperties({line: true});
+      styleFn(feature, 1);
+      // The outline reuses the style of the line
+      feature.setProperties({line: false, color: 'rgba(0,0,0,0)'});
+      const outline = styleFn(feature, 1)[0];
+      should(outline.getStroke().getLineDash()).be.null();
+      should(outline.getStroke().getOffset()).eql(0);
+
+      feature.setProperties({color: 'blue'});
+      const styles = styleFn(feature, 1);
+      should(styles.length).eql(2);
+      should(styles[0].getFill().getColor()).eql('rgba(0,0,255,1)');
+      should(styles[0].getStroke()).be.null();
+      should(styles[1].getFill()).be.null();
+      should(styles[1].getStroke().getColor()).eql('rgba(255,0,0,1)');
+      should(styles[1].getZIndex()).be.above(styles[0].getZIndex());
     });
 
     it('supports feature-state (layer)', function () {
