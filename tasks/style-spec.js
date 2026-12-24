@@ -10,7 +10,11 @@ License: https://raw.githubusercontent.com/openlayers/ol-mapbox-style/master/LIC
  * constants.
  */
 
-import {expressions, v8} from '@maplibre/maplibre-gl-style-spec';
+import {
+  CompoundExpression,
+  expressions,
+  v8,
+} from '@maplibre/maplibre-gl-style-spec';
 import {execFileSync} from 'child_process';
 import {copyFileSync, existsSync, rmSync, writeFileSync} from 'fs';
 import {createRequire} from 'module';
@@ -221,6 +225,13 @@ function restore() {
 }
 
 /**
+ * Stock operators that `src/expressions.js` overrides on purpose: `pitch` is
+ * limited to symbol layer filters in the stock engine.
+ * @type {Set<string>}
+ */
+const OVERRIDE = new Set(['pitch']);
+
+/**
  * `src/expressions.js` registers operators the stock engine lacks, so that
  * Mapbox styles using them parse. If upstream adds one, the local definition
  * silently wins.
@@ -229,19 +240,31 @@ function restore() {
 async function checkExpressions() {
   // The registry holds every expression; `definitions` only the compound ones.
   const stock = new Map(Object.entries(expressions));
+  const stockCompound = {...CompoundExpression.definitions};
   await import(expressionsFile);
   const registered = Object.entries(expressions);
   const problems = [];
   const overridden = registered
     .filter(
-      ([name, definition]) => stock.has(name) && stock.get(name) !== definition,
+      ([name, definition]) =>
+        !OVERRIDE.has(name) &&
+        stock.has(name) &&
+        stock.get(name) !== definition,
     )
     .map(([name]) => name);
+  for (const name of Object.keys(stockCompound)) {
+    if (
+      !OVERRIDE.has(name) &&
+      CompoundExpression.definitions[name] !== stockCompound[name]
+    ) {
+      overridden.push(name);
+    }
+  }
   if (overridden.length > 0) {
     problems.push(
       `src/expressions.js overrides ${overridden.sort().join(', ')}, which the ` +
         'stock engine now defines itself. The local definition wins silently, ' +
-        'so drop it or record why it has to differ.',
+        'so drop it, or add it to OVERRIDE if it has to differ.',
     );
   }
   return problems;
