@@ -1,5 +1,12 @@
 # Changelog
 
+## 13.12.0
+
+* Add support for the `random` expression.
+* Do not add a stroke to fills without `fill-outline-color` any more. The stroke caused darker borders on semi-transparent polygons. Without it, thin gaps can be visible between adjacent opaque polygons, until [OpenLayers closes them in its Canvas renderer](https://github.com/openlayers/openlayers/pull/17827).
+* Draw `fill-outline-color` outlines above all fills of the layer.
+* Let `tileSize`, `minzoom` and `maxzoom` of a source in the style take precedence over the values from its TileJSON. Before, `minzoom` and `maxzoom` were ignored, and `tileSize` was not used for calculating the resolutions.
+
 ## 13.11.0
 
 * Allow `applyStyle()` to style tile layers with `raster` and `hillshade` style layers, like it already does for vector (tile) layers. Raster layers that use `raster-color`, `raster-saturation`, `raster-contrast`, `raster-brightness-min`, `raster-brightness-max` or `raster-hue-rotate` are not supported yet.
