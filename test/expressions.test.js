@@ -1,6 +1,7 @@
 import RenderFeature from 'ol/render/Feature.js';
 import should from 'should';
 import {wrapImageExtraArgs} from '../src/expressions.js';
+import {evaluateFilter} from '../src/filter.js';
 import {getValue, stylefunction} from '../src/stylefunction.js';
 
 describe('Expressions', function () {
@@ -99,6 +100,33 @@ describe('Expressions', function () {
         ['image-config', 'name', ['literal', {asd: 123}]],
       ];
       should(wrapImageExtraArgs(start)).eql(expected);
+    });
+  });
+
+  describe('pitch', function () {
+    const getTextSize = (textSize, properties) =>
+      getValue(
+        {id: 'test', type: 'symbol', layout: {'text-size': textSize}},
+        'layout',
+        'text-size',
+        {type: 1, properties},
+        {},
+      );
+
+    it('is 0 in properties', function () {
+      should(getTextSize(['case', ['>', ['pitch'], 30], 20, 11], {})).equal(11);
+    });
+
+    it('is 0 in filters', function () {
+      const feature = {type: 1, properties: {}};
+      should(evaluateFilter('a', ['<', ['pitch'], 30], feature, {})).be.true();
+      should(evaluateFilter('b', ['>', ['pitch'], 30], feature, {})).be.false();
+    });
+
+    it('does not affect match labels', function () {
+      const textSize = ['match', ['get', 'class'], ['pitch'], 20, 11];
+      should(getTextSize(textSize, {class: 'pitch'})).equal(20);
+      should(getTextSize(textSize, {class: 'park'})).equal(11);
     });
   });
 });

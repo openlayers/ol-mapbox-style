@@ -119,7 +119,6 @@ export const cameraObj = {zoom: 0, distanceFromCenter: 0};
 // Add unsupported expressions to the MapLibre GL Style spec
 CompoundExpression.register(expressions, {
   ...CompoundExpression.definitions,
-  'pitch': [{kind: 'number'}, [], (ctx) => cameraObj.pitch || 0],
   'distance-from-center': [
     {kind: 'number'},
     [],
@@ -156,4 +155,10 @@ CompoundExpression.register(expressions, {
       return value === undefined ? {} : value;
     },
   ],
+});
+
+// The stock engine only allows `["pitch"]` in symbol layer filters, but Mapbox
+// styles may use it in properties too. Views are never pitched, so parse it as 0.
+expressions['pitch'] = /** @type {?} */ ({
+  parse: (args, context) => context.parse(0),
 });
