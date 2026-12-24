@@ -1,0 +1,2 @@
+# Normalize text files to LF on checkout, regardless of OS or local core.autocrlf.
+* text=auto eol=lf
