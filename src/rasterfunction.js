@@ -336,8 +336,7 @@ export function configureHillshadeTileLayer(
   });
   // The renderer is only known once the layer renders.
   layer.once('prerender', (event) => {
-    const context = /** @type {any} */ (event.context);
-    if (context && typeof context.drawImage === 'function') {
+    if (/** @type {any} */ (layer).getRendererName?.() === 'canvas') {
       if (onCanvas) {
         setTimeout(onCanvas);
       }
