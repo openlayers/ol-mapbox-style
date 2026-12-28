@@ -1,5 +1,9 @@
 # Changelog
 
+## 13.12.1
+
+* Do not read the rendering context from the `prerender` event of `hillshade` layers any more. This prepares for upcoming OpenLayers versions, and changes nothing with current ones.
+
 ## 13.12.0
 
 * Add support for the `random` expression.
