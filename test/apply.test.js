@@ -245,7 +245,7 @@ describe('ol-mapbox-style', function () {
 
       describe('with raster styles', function () {
         const proto = /** @type {any} */ (TileLayer.prototype);
-        const names = ['setStyle'];
+        const names = ['setStyle', 'getRendererName'];
         let original;
         beforeEach(function () {
           original = names.map((name) =>
@@ -254,6 +254,7 @@ describe('ol-mapbox-style', function () {
           proto.setStyle = function (style) {
             this.testStyle = style;
           };
+          proto.getRendererName = () => 'canvas';
         });
         afterEach(function () {
           names.forEach((name, i) => {
@@ -282,10 +283,7 @@ describe('ol-mapbox-style', function () {
             './fixtures/raster-dem.json',
           );
           const tileLayer = olMap.getLayers().item(0);
-          const context = document.createElement('canvas').getContext('2d');
-          tileLayer.dispatchEvent(
-            new RenderEvent('prerender', undefined, undefined, context),
-          );
+          tileLayer.dispatchEvent(new RenderEvent('prerender'));
           await new Promise((resolve) => setTimeout(resolve));
           const hillshade = /** @type {any} */ (olMap.getLayers().item(0));
           should(hillshade).not.equal(tileLayer);
