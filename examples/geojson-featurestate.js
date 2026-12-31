@@ -26,19 +26,16 @@ fetch(styleUrl)
     let hoveredStateId = null;
     map.on('pointermove', function (evt) {
       const features = map.getFeaturesAtPixel(evt.pixel);
-      if (features.length > 0) {
-        if (hoveredStateId !== null) {
-          setFeatureState(map, {source: 'states', id: hoveredStateId}, null);
-        }
-        hoveredStateId = features[0].getId();
-        setFeatureState(
-          map,
-          {source: 'states', id: hoveredStateId},
-          {hover: true},
-        );
-      } else if (hoveredStateId !== null) {
-        setFeatureState(map, {source: 'states', id: hoveredStateId}, null);
-        hoveredStateId = null;
+      const stateId = features.length > 0 ? features[0].getId() : null;
+      if (stateId === hoveredStateId) {
+        return;
       }
+      if (hoveredStateId !== null) {
+        setFeatureState(map, {source: 'states', id: hoveredStateId}, null);
+      }
+      if (stateId !== null) {
+        setFeatureState(map, {source: 'states', id: stateId}, {hover: true});
+      }
+      hoveredStateId = stateId;
     });
   });
