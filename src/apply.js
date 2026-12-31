@@ -1805,6 +1805,26 @@ export function getSource(map, sourceId) {
 }
 
 /**
+ * @param {Object|undefined} current Current feature state.
+ * @param {Object|null} state New feature state.
+ * @return {boolean} The new state is the same as the current one.
+ */
+function isSameState(current, state) {
+  if (!current || !state) {
+    return !current && !state;
+  }
+  // The same object may have been modified
+  if (current === state) {
+    return false;
+  }
+  const keys = Object.keys(state);
+  return (
+    keys.length === Object.keys(current).length &&
+    keys.every((key) => key in current && current[key] === state[key])
+  );
+}
+
+/**
  * Sets or removes a feature state. The feature state is taken into account for styling,
  * just like the feature's properties, and can be used e.g. to conditionally render selected
  * features differently.
@@ -1824,6 +1844,9 @@ export function setFeatureState(mapOrLayer, feature, state) {
   for (let i = 0, ii = layers.length; i < ii; ++i) {
     const featureState = layers[i].get('mapbox-featurestate');
     if (featureState) {
+      if (isSameState(featureState[feature.id], state)) {
+        continue;
+      }
       if (state) {
         featureState[feature.id] = state;
       } else {

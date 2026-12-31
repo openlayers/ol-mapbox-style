@@ -477,6 +477,29 @@ describe('stylefunction', function () {
       should(style[0].getFill().getColor()).eql('rgba(255,0,0,1)');
     });
 
+    it('only redraws the layer when the feature state changes', function () {
+      applyStylefunction(layer, states, 'states');
+      const identifier = {source: 'states', id: 1};
+      const state = {hover: true};
+      let changes = 0;
+      layer.on('change', () => ++changes);
+
+      setFeatureState(layer, identifier, null);
+      should(changes).equal(0);
+      setFeatureState(layer, identifier, state);
+      should(changes).equal(1);
+      setFeatureState(layer, identifier, {hover: true});
+      should(changes).equal(1);
+      setFeatureState(layer, identifier, {hover: true, selected: true});
+      should(changes).equal(2);
+      setFeatureState(layer, identifier, state);
+      state.hover = false;
+      setFeatureState(layer, identifier, state);
+      should(changes).equal(4);
+      setFeatureState(layer, identifier, null);
+      should(changes).equal(5);
+    });
+
     it('does not fail with line-offset when Stroke has no setOffset method', function () {
       const lineFeature = new Feature(
         new LineString([
